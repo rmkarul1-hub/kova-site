@@ -63,17 +63,24 @@ test('üç şehir sorulur, sıra İzmir, Ankara, İstanbul', async t => {
   assert.ok(o.istekler.every(i => i.url.pathname === '/rest/v1/rpc/upcoming_concerts_ranked'))
 })
 
-test('şehir başına en çok üç konser, sitedeki sanatçılar önce', async t => {
+test('şehir başına en çok üç konser, öncelikli sanatçılar önce', async t => {
   const o = await ortam(t, [satir('İstanbul', bugun, 'A'), satir('İstanbul', bugun, 'B'), satir('İstanbul', bugun, 'C'),
-    satir('İstanbul', bugun, 'D'), satir('İstanbul', bugun, adlar[0].ad.toLocaleUpperCase('tr'))])
+    satir('İstanbul', bugun, 'D'), satir('İstanbul', bugun, adlar[0].toLocaleUpperCase('tr'))])
   const { stdout } = await o.calistir('--deneme')
-  assert.deepEqual(cozum(stdout), [adlar[0].ad.toLocaleUpperCase('tr'), 'A', 'B'].map(a => `İstanbul ${a} ${bugun} acik`))
+  assert.deepEqual(cozum(stdout), [adlar[0].toLocaleUpperCase('tr'), 'A', 'B'].map(a => `İstanbul ${a} ${bugun} acik`))
+})
+
+test('sitede adı geçmeyen öncelikli sanatçılar da öne alınır', () => {
+  for (const ad of ['Kenan Doğulu', 'Yalın', 'Hayko Cepkin', 'Adamlar', 'Duman', 'Edis']) {
+    const liste = ['A', 'B', 'C', ad].map(sanatci => ({ sanatci, iso: bugun }))
+    assert.deepEqual(gorunen(liste, bugun).map(k => k.sanatci), [ad, 'A', 'B'])
+  }
 })
 
 test('o gün konser yoksa o şehrin sıradaki tek konseri', async t => {
-  const o = await ortam(t, [satir('İzmir', ileri(5), 'A'), satir('İzmir', ileri(5), adlar[1].ad), satir('İzmir', ileri(9), 'B')])
+  const o = await ortam(t, [satir('İzmir', ileri(5), 'A'), satir('İzmir', ileri(5), adlar[1]), satir('İzmir', ileri(9), 'B')])
   const { stdout } = await o.calistir('--deneme')
-  assert.deepEqual(cozum(stdout), [`İzmir ${adlar[1].ad} ${ileri(5)} acik`])
+  assert.deepEqual(cozum(stdout), [`İzmir ${adlar[1]} ${ileri(5)} acik`])
 })
 
 test('yarının konserleri gizli yazılır', async t => {

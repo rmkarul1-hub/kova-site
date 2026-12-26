@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import sanatcilar from './konser-sanatcilari.json' with { type: 'json' }
 
 const kucuk = s => s.trim().toLocaleLowerCase('tr')
-const sitedekiler = new Set(sanatcilar.map(s => kucuk(s.ad)))
+const oncelikli = new Set(sanatcilar.map(kucuk))
 const sehirler = ['İzmir', 'Ankara', 'İstanbul']
 const enCok = 3
 const aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
@@ -60,14 +60,14 @@ function konser(r, alt) {
   return { iso, tarih: `${gun}.${ay}.${yil}`, tarih_uzun: `${+gun} ${aylar[ay - 1]} ${yil}`, sanatci, mekan, sehir }
 }
 
-// O günün konserleri (sitedeki sanatçılar önce, en çok üç); o gün yoksa sıradaki tek konser.
+// O günün konserleri (öncelikli sanatçılar önce, en çok üç); o gün yoksa sıradaki tek konser.
 export function gorunen(konserler, gun) {
   const gelecek = konserler.filter(k => k.iso >= gun)
   if (!gelecek.length) return []
   const ilk = gelecek.reduce((a, k) => k.iso < a ? k.iso : a, gelecek[0].iso)
   const adlar = new Set()
   const tekil = gelecek.filter(k => k.iso === ilk && !adlar.has(kucuk(k.sanatci)) && adlar.add(kucuk(k.sanatci)))
-  const sirali = [true, false].flatMap(s => tekil.filter(k => sitedekiler.has(kucuk(k.sanatci)) === s))
+  const sirali = [true, false].flatMap(s => tekil.filter(k => oncelikli.has(kucuk(k.sanatci)) === s))
   return sirali.slice(0, ilk === gun ? enCok : 1)
 }
 
