@@ -30,7 +30,7 @@ jobs:
       - id: guncelle
         continue-on-error: true
         env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: node araclar/konser-guncelle.mjs
       - name: Değişiklikleri ve aylık çalışma kaydını sakla
