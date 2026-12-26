@@ -6,7 +6,8 @@ import { setTimeout as bekle } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import sanatcilar from './konser-sanatcilari.json' with { type: 'json' }
 
-const kucuk = s => s.trim().toLocaleLowerCase('tr')
+// ı/i farkı yok sayılır: katalogda "EDIS" yazıyor.
+const kucuk = s => s.trim().toLocaleLowerCase('tr').replaceAll('ı', 'i')
 const oncelikli = new Set(sanatcilar.map(kucuk))
 const sehirler = ['İzmir', 'Ankara', 'İstanbul']
 const enCok = 3

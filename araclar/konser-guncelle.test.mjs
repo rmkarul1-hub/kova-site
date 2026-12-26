@@ -71,7 +71,7 @@ test('şehir başına en çok üç konser, öncelikli sanatçılar önce', async
 })
 
 test('sitede adı geçmeyen öncelikli sanatçılar da öne alınır', () => {
-  for (const ad of ['Kenan Doğulu', 'Yalın', 'Hayko Cepkin', 'Adamlar', 'Duman', 'Edis']) {
+  for (const ad of ['Kenan Doğulu', 'Yalın', 'Hayko Cepkin', 'Adamlar', 'Duman', 'Edis', 'EDIS', 'YALIN']) {
     const liste = ['A', 'B', 'C', ad].map(sanatci => ({ sanatci, iso: bugun }))
     assert.deepEqual(gorunen(liste, bugun).map(k => k.sanatci), [ad, 'A', 'B'])
   }
