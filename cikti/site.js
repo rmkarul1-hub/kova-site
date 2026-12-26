@@ -360,6 +360,19 @@
     s.doku.forEach(function(t){gl.deleteTexture(t)});s.doku=[];
     s.img.forEach(kapat);
   }
+  // Bağlantı bir an koparsa fotoğraf iki kez daha istenir; yoksa bütün yürüyüş kapanıyordu.
+  async function indir(yol,sinyal){
+    for(var i=0;;i++){
+      try{
+        var cevap=await fetch(yol,{signal:sinyal});
+        if(!cevap.ok)throw new Error(yol+' '+cevap.status);
+        return await cevap.blob();
+      }catch(e){
+        if(i===2||sinyal&&sinyal.aborted)throw e;
+        await new Promise(function(r){setTimeout(r,400*(i+1))});
+      }
+    }
+  }
   async function fotograf(s,im,i,bilet){
     var aday=im.asil.set.split(',').map(function(v){return v.trim().split(/\s+/)});
     var en=Math.min(1440,dpr/s.u[2]);
@@ -376,9 +389,7 @@
     var kaynak;
     try{
       if(!window.createImageBitmap)throw new Error('ImageBitmap yok');
-      var cevap=await fetch(yol,{signal:bilet.signal});
-      if(!cevap.ok)throw new Error(yol+' '+cevap.status);
-      var blob=await cevap.blob();
+      var blob=await indir(yol,bilet.signal);
       if(s.bilet!==bilet)return;
       kaynak=await bitmap(blob,w,h);
     }catch(e){
@@ -650,7 +661,11 @@
         im.className='bursa';im.alt=bursaAlt;im.sizes=bursaBoyut;
       }
       im.onload=function(){(im.decode?im.decode():Promise.resolve()).then(function(){bitir(im)},function(){bitir()})};
-      im.onerror=function(){bitir()};
+      var tekrar=0;
+      im.onerror=function(){
+        if(tekrar++===2||no!==sira){bitir();return}
+        setTimeout(function(){var set=im.srcset;im.srcset='';im.srcset=set},400*tekrar);
+      };
       im.srcset=w.map(function(x){return 'foto/'+d.foto+'-'+x+'.webp '+x+'w'}).join();
     });
   });
