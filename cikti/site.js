@@ -607,8 +607,20 @@
   /* ---- kova ---- */
   var kova=[], git=$('#kovan'), geceler=$$('.gece');
   var sade=function(t){return t.trim().toLocaleLowerCase('tr')};
-  var bugun=new Date(), iso=bugun.getFullYear()+'-'+('0'+(bugun.getMonth()+1)).slice(-2)+'-'+('0'+bugun.getDate()).slice(-2);
-  geceler=geceler.filter(function(g){var t=$('time',g);if(t&&t.dateTime<iso){g.remove();return false}return true});
+  /* Her şehirde bugünün konserleri; bugün yoksa o şehrin sıradaki ilk konseri. Gün, Türkiye günüdür. */
+  var iso=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}), gelecek={};
+  geceler.forEach(function(g){
+    var gun=$('time',g).dateTime, s=g.dataset.sehir;
+    g.hidden=true;
+    if(gun<iso)return;
+    var v=gelecek[s];
+    if(!v||gun<v[0].gun)gelecek[s]=[{gun:gun,el:g}];
+    else if(gun===v[0].gun)v.push({gun:gun,el:g});
+  });
+  Object.keys(gelecek).forEach(function(s){
+    var v=gelecek[s];(v[0].gun===iso?v:v.slice(0,1)).forEach(function(k){k.el.hidden=false});
+  });
+  geceler=geceler.filter(function(g){return !g.hidden});
   if(!geceler.length&&$('.bos'))$('.bos').hidden=false;
   function yenile(){
     git.textContent=kova.length?'Kovanda '+kova.length:'Konserler';

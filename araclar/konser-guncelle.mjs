@@ -6,15 +6,18 @@ import { setTimeout as bekle } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import sanatcilar from './konser-sanatcilari.json' with { type: 'json' }
 
-const ids = new Set(sanatcilar.map(s => s.id))
+const kucuk = s => s.trim().toLocaleLowerCase('tr')
+const sitedekiler = new Set(sanatcilar.map(s => kucuk(s.ad)))
+const sehirler = ['İzmir', 'Ankara', 'İstanbul']
+const enCok = 3
 const aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
   'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 const sayfa = 100
-const secim = 'id,date,date_precision,artists!concerts_primary_artist_id_fkey(id,name),venues!concerts_venue_id_fkey(name,city,timezone)'
 
-export function ilkGun(simdi) {
-  const gun = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(simdi)
-  return new Date(Date.parse(gun) + 3 * 86400000).toISOString().slice(0, 10)
+// Türkiye saatiyle bugün ve yarın.
+export function gunler(simdi) {
+  const bugun = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(simdi)
+  return [bugun, new Date(Date.parse(bugun) + 86400000).toISOString().slice(0, 10)]
 }
 
 async function oku(url, key, body) {
@@ -43,84 +46,58 @@ function metin(s) {
   return s.trim()
 }
 
-function konser(r, rpc, alt) {
+function konser(r, alt) {
   const iso = metin(r.date)
   if (!/^\d{4}-\d\d-\d\d$/.test(iso) || new Date(iso).toISOString().slice(0, 10) !== iso)
     throw new Error('Bozuk konser tarihi.')
   if (metin(r.date_precision) !== 'day' || iso < alt) return
-  const id = Number.isSafeInteger(r.id) ? String(r.id) : metin(r.id)
-  const grup = rpc ? null : metin(r.artists?.id)
-  if (!rpc && !ids.has(grup)) return
-  const sanatci = metin(rpc ? (r.artist_name?.trim() || r.event_name) : r.artists.name)
-  const sehir = metin(rpc ? r.venue_city : r.venues?.city)
-  let mekan = metin(rpc ? r.venue_name : r.venues?.name)
+  const sanatci = metin(r.artist_name?.trim() || r.event_name)
+  const sehir = metin(r.venue_city)
+  let mekan = metin(r.venue_name)
   if (mekan.toLocaleLowerCase('tr').endsWith(' ' + sehir.toLocaleLowerCase('tr')))
     mekan = mekan.slice(0, -sehir.length).trim()
   const [yil, ay, gun] = iso.split('-')
-  const tarih = `${gun}.${ay}.${yil}`
-  const tarih_uzun = `${Number(gun)} ${aylar[Number(ay) - 1]} ${yil}`
-  return { id, grup, iso, tarih, tarih_uzun, sanatci, mekan, sehir }
+  return { iso, tarih: `${gun}.${ay}.${yil}`, tarih_uzun: `${+gun} ${aylar[ay - 1]} ${yil}`, sanatci, mekan, sehir }
 }
 
-const sirala = (a, b) => a.iso.localeCompare(b.iso) || a.id.localeCompare(b.id)
+// O günün konserleri (sitedeki sanatçılar önce, en çok üç); o gün yoksa sıradaki tek konser.
+export function gorunen(konserler, gun) {
+  const gelecek = konserler.filter(k => k.iso >= gun)
+  if (!gelecek.length) return []
+  const ilk = gelecek.reduce((a, k) => k.iso < a ? k.iso : a, gelecek[0].iso)
+  const adlar = new Set()
+  const tekil = gelecek.filter(k => k.iso === ilk && !adlar.has(kucuk(k.sanatci)) && adlar.add(kucuk(k.sanatci)))
+  const sirali = [true, false].flatMap(s => tekil.filter(k => sitedekiler.has(kucuk(k.sanatci)) === s))
+  return sirali.slice(0, ilk === gun ? enCok : 1)
+}
 
-async function listele(base, key, alt) {
-  const gorulen = new Set()
-  const secilen = []
-  for (const rpc of [false, true]) {
-    const adaylar = []
-    const gruplar = new Set()
-    const sayfaBaslari = new Set()
-    for (let offset = 0; ; offset += sayfa) {
-      const url = new URL(rpc ? 'rpc/upcoming_concerts_ranked' : 'concerts', base)
-      if (!rpc) url.search = new URLSearchParams({
-        select: secim, date_precision: 'eq.day', date: 'gte.' + alt,
-        order: 'date.asc,id.asc', limit: sayfa, offset
-      })
-      const satirlar = await oku(url, key, rpc ? {
-        p_country: 'TR', p_city: null, p_limit: sayfa, p_offset: offset
-      } : undefined)
-      let bozuk = 0
-      for (const r of satirlar) {
-        let k
-        try {
-          k = konser(r, rpc, alt)
-        } catch {
-          bozuk++
-          continue
-        }
-        if (!k || gorulen.has(k.id)) continue
-        gorulen.add(k.id)
-        adaylar.push(k)
-        gruplar.add(k.grup)
+async function listele(base, key, [bugun, yarin]) {
+  const liste = []
+  for (const sehir of sehirler) {
+    // Uygulamadaki sıra: tarih, saat, kimlik.
+    const satirlar = await oku(new URL('rpc/upcoming_concerts_ranked', base), key,
+      { p_country: 'TR', p_city: sehir, p_limit: sayfa, p_offset: 0 })
+    const konserler = []
+    let bozuk = 0
+    for (const r of satirlar) {
+      try {
+        const k = konser(r, bugun)
+        if (k) konserler.push(k)
+      } catch {
+        bozuk++
       }
-      if (bozuk) {
-        console.warn(`${bozuk} bozuk konser satırı atlandı.`)
-        if (bozuk === satirlar.length) throw new Error('Yanıttaki tüm konser satırları bozuk.')
-      }
-      if (satirlar.length < sayfa || (rpc ? adaylar.length + secilen.length >= 3 : gruplar.size >= 3)) break
-      const bas = satirlar.find(r => Number.isSafeInteger(r?.id) || typeof r?.id === 'string')?.id
-      if (sayfaBaslari.has(bas)) throw new Error('Sayfalama ilerlemiyor.')
-      sayfaBaslari.add(bas)
     }
-    adaylar.sort(sirala)
-    if (rpc) secilen.push(...adaylar.slice(0, 3 - secilen.length))
-    else {
-      const sayilar = new Map()
-      const ikinci = []
-      for (const k of adaylar) {
-        const n = sayilar.get(k.grup) ?? 0
-        if (!n) secilen.push(k)
-        if (n === 1) ikinci.push(k)
-        sayilar.set(k.grup, n + 1)
-        if (secilen.length === 3) break
-      }
-      secilen.push(...ikinci.slice(0, 3 - secilen.length))
+    if (bozuk) {
+      console.warn(`${bozuk} bozuk konser satırı atlandı.`)
+      if (bozuk === satirlar.length) throw new Error('Yanıttaki tüm konser satırları bozuk.')
     }
-    if (secilen.length === 3) break
+    // Yarınkiler gizli yazılır: gece yarısı ile sabahki yenileme arasında sayfa onları açar.
+    const simdi = gorunen(konserler, bugun)
+    const sonra = gorunen(konserler, yarin).filter(k => !simdi.includes(k))
+    liste.push(...simdi.map(k => ({ ...k, gizli: '' })), ...sonra.map(k => ({ ...k, gizli: ' hidden' })))
   }
-  if (!secilen.length) throw new Error('Uygun konser bulunamadı.')
-  return secilen.sort(sirala)
+  if (!liste.length) throw new Error('Uygun konser bulunamadı.')
+  return liste
 }
 
 const kacis = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -133,7 +110,7 @@ export async function sayfayiOku(kok) {
   const i = html.indexOf(bas) + bas.length, j = html.indexOf(son)
   if (html.split(bas).length !== 2 || html.split(son).length !== 2 || j < i ||
       (!kalip.includes('{{tarih}}') && !kalip.includes('{{tarih_uzun}}')) ||
-      !['iso','sanatci','mekan','sehir'].every(ad => kalip.includes('{{' + ad + '}}')))
+      !['iso','sanatci','mekan','sehir','gizli'].every(ad => kalip.includes('{{' + ad + '}}')))
     throw new Error('Konser işaretleri veya kalıbı bozuk.')
   return { dosya, html, kalip, i, j }
 }
@@ -143,9 +120,9 @@ export async function guncelle(kok, deneme, simdi = new Date()) {
     if (!process.env[ad]?.trim()) throw new Error(ad)
   const { dosya, html, kalip, i, j } = await sayfayiOku(kok)
   const base = new URL('/rest/v1/', process.env.SUPABASE_URL)
-  const liste = await listele(base, process.env.SUPABASE_PUBLISHABLE_KEY, ilkGun(simdi))
+  const liste = await listele(base, process.env.SUPABASE_PUBLISHABLE_KEY, gunler(simdi))
   const nl = html.includes('\r\n') ? '\r\n' : '\n'
-  const satirlar = liste.map(k => kalip.replace(/\{\{(iso|tarih|tarih_uzun|sanatci|mekan|sehir)\}\}/g,
+  const satirlar = liste.map(k => kalip.replace(/\{\{(iso|tarih|tarih_uzun|sanatci|mekan|sehir|gizli)\}\}/g,
     (_, ad) => k[ad].replace(/[&<>"']/g, c => kacis[c]))).join(nl)
   if (deneme) return console.log(satirlar)
   const sonuc = html.slice(0, i) + nl + satirlar + nl + html.slice(j)

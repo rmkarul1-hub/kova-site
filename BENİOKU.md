@@ -1,5 +1,5 @@
-KOVA her sabah Türkiye saatiyle 05.00’te en fazla üç konser seçer.
-En az üç gün sonraki konserlerden önce farklı sanatçıları gösterir.
+KOVA her sabah Türkiye saatiyle 05.00’te İzmir, Ankara ve İstanbul’un konserlerini yeniler.
+Her şehirde o günkü en çok üç konser görünür, sitedeki sanatçılar önce gelir. O gün konser yoksa sıradaki konser görünür.
 Ana dala kod gönderdiğinde de site yenilenir.
 GitHub’da Settings → Pages altında kaynak olarak GitHub Actions’ı seç.
 Settings → Secrets and variables → Actions bölümünü aç.
