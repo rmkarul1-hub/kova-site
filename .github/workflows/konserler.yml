@@ -1,0 +1,69 @@
+name: Konserler
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+  push:
+
+permissions: {}
+concurrency:
+  group: konserler-pages
+  cancel-in-progress: false
+
+jobs:
+  hazirla:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      durum: ${{ steps.guncelle.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test araclar/konser-guncelle.test.mjs
+      - run: node --test araclar/konser-sayfa.test.mjs
+      - id: guncelle
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: node araclar/konser-guncelle.mjs
+      - name: Değişiklikleri ve aylık çalışma kaydını sakla
+        run: |
+          date -u +%Y-%m > .github/konser-ayi.txt
+          git add cikti/index.html .github/konser-ayi.txt
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Konser listesini ve çalışma kaydını güncelle'
+            git push
+          fi
+      - name: Yalnızca site dosyalarını paketle
+        run: |
+          mkdir _site
+          git archive HEAD:cikti -- . | tar -x -C _site
+          test -s _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  yayin:
+    needs: hazirla
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
+      - name: Eski liste yayımlandıysa hata bildir
+        if: needs.hazirla.outputs.durum == 'failure'
+        run: exit 1
